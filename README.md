@@ -17,50 +17,46 @@ depuis le navigateur d'une voiture type Tesla.
 
 ## Interface
 
-Thème sombre en verre dépoli (glassmorphism) : cartes translucides à bord
-flouté (`backdrop-filter`), police Outfit, étiquettes en petites majuscules
-espacées. Le montant économisé est seul à porter un halo (texte en dégradé
-émeraude avec ombre portée) — les cartes véhicule thermique / véhicule
-électrique / prix retenus n'ont volontairement aucun contour lumineux.
+![Écran Trajet en paysage](captures/trajet-paysage.png)
 
-À chaque euro économisé de plus, un **halo vert fait un tour rapide** du
-contour de la carte du compteur. L'arc est un dégradé conique masqué sur le
-contour, dont c'est l'angle de départ qui tourne — faire pivoter l'élément
-lui-même déformerait le rectangle arrondi. Trois passes de flou à rayon
-croissant lui donnent l'épaisseur d'un faisceau plutôt que d'un liseré.
-Implémenté en CSS via une propriété personnalisée typée (`@property --tour`) ;
-le JavaScript se contente de poser la classe au franchissement.
+L'application se présente comme un **tableau de bord en tôle laquée verte**.
+Chaque matière a un rôle, et la lumière vient toujours du haut :
 
-Les boutons reprennent la matière métal brossé de la maquette : même fond pour
-tous, c'est le halo du contour qui signale l'état. Le compteur n'en garde qu'un
-seul, volontairement discret et de petite taille (« Terminer ce trajet et le
-cumuler ») : la mesure n'a plus de bouton de départ, elle se lance d'elle-même.
+| Matière | Rôle |
+| --- | --- |
+| Laque verte | le fond, la carrosserie |
+| Satin noir | ce qui porte de l'information : boîtiers, cadrans, panneaux |
+| Ivoire | les chiffres et les valeurs |
+| Aluminium | ce qui s'enfonce : boutons d'action, position active d'un sélecteur |
 
-Pendant la conduite, la ligne sous le compteur montre le **cumul « Depuis le
-début »** ; les cartes véhicule thermique / véhicule électrique / prix retenus,
-qui n'apprennent rien en roulant, sont renvoyées plus bas dans la page.
+Deux couleurs seulement ont un sens : **vermillon** pour le thermique, **vert
+d'eau** pour l'électrique.
 
-L'aspect vitrifié en relief vient de trois couches empilées sur chaque carte
-et sur les boutons : un **reflet coupé net** en diagonale (deux points d'arrêt
-collés dans le dégradé — c'est cette arête franche qui fait « plaque de verre »,
-là où un dégradé fondu ne donne rien), un **grain métal brossé**, et un
-**assombrissement vers le bas** qui donne l'épaisseur. S'y ajoutent une arête
-haute éclairée et une arête basse dans l'ombre (`box-shadow` interne), plus une
-ombre portée franche qui décolle la carte du fond. La carte du montant
-économisé pousse le grain plus loin, avec des hachures plus marquées ; le
-bouton actif porte un halo assorti à sa couleur.
+- **Compteur à rouleaux** : le montant économisé tourne comme un vrai compteur
+  kilométrique, chaque rouleau étant entraîné par la fin de course de son voisin
+  de droite. Le millième d'euro, sans valeur monétaire, est un petit rouleau
+  gris. À chaque euro de plus, un éclat fait une fois le tour du boîtier.
+- **Deux cadrans** : la vitesse et la distance à gauche ; à droite, le coût aux
+  100 km avec une aiguille par énergie, l'arc entre les deux étant l'économie.
+- **Quatre grandes touches** : Trajet, Véhicules, Tarifs, Réglages. À gauche en
+  paysage, en bas en portrait.
+- **Pensé pour l'écran d'une voiture** : tout ce qui se presse mesure au moins
+  56 px de haut, l'écran Trajet tient sans défilement, les valeurs se règlent
+  avec − et + (appui maintenu pour défiler) sans ouvrir le clavier, les
+  véhicules se choisissent dans une liste à grandes lignes et les confirmations
+  ont leurs propres touches.
 
-Ces textures sont peintes dans le `background` de l'élément lui-même, jamais
-dans un pseudo-élément superposé : elles restent ainsi sous le texte et ne sont
-pas atténuées par le `backdrop-filter` de la carte, qui ne floute que ce qui
-passe derrière.
+Les instruments (rouleaux, cadrans) sont dans `cadrans.js`, le reste du rendu est
+en CSS et SVG, sans image. Les polices (Barlow, licence OFL) sont livrées avec
+l'application, qui ne charge rien d'un site tiers. `prefers-reduced-motion`
+supprime les animations.
 
 ## HTTPS obligatoire
 
 Les navigateurs ne donnent accès au GPS que depuis une **origine sécurisée** :
 `https://…` ou `http://localhost`. Ouvert autrement (fichier `file://`, adresse
 `http://` d'un réseau local), la demande d'autorisation n'apparaît pas et aucune
-position n'arrive — l'application le signale alors par un bandeau orange.
+position n'arrive — l'application le signale alors sur l'écran Trajet.
 
 Le dépôt contient un workflow `.github/workflows/pages.yml` qui publie le dossier
 sur GitHub Pages à chaque `push` sur `main`. Activez-le une fois dans
@@ -78,20 +74,20 @@ le véhicule.
    étant déjà accordée, la mesure reprend au chargement de la page.
 3. Le compteur affiche l'économie du trajet, le coût électrique, le coût
    thermique équivalent, la vitesse et le CO₂ évité. Sur le montant économisé
-   uniquement, un troisième chiffre après la virgule reste affiché en gris —
-   il n'a pas cours monétaire — et chaque chiffre qui change s'anime d'un léger
-   mouvement, façon compteur mécanique ; le reste s'affiche normalement.
-4. « Terminer ce trajet et le cumuler » clôt le trajet et l'ajoute au cumul de
-   tous les trajets, après confirmation. La carte « Depuis le début » inclut
-   déjà le trajet en cours avant même ce clic : elle avance en direct, sans
+   uniquement, un troisième chiffre après la virgule reste affiché en gris — il
+   n'a pas cours monétaire — et les rouleaux tournent ; le reste s'affiche
+   normalement.
+4. « Terminer le trajet » clôt le trajet et l'ajoute au cumul de
+   tous les trajets, après confirmation. Le total « Depuis le début » inclut
+   déjà le trajet en cours avant même ce clic : il avance en direct, sans
    animation ni millième — ces effets restent réservés au montant économisé sur
    le trajet. La clôture ne provoque donc aucun saut : le total était déjà à
    jour. Le suivi, lui, ne s'arrête pas : un nouveau trajet commence aussitôt.
    Les kilomètres et le CO₂ du cumul portent une décimale : à l'unité près, ils
    ne bougeaient qu'une fois par kilomètre (et une fois tous les sept kilomètres
-   pour le CO₂), ce qui donnait l'impression d'une carte figée.
+   pour le CO₂), ce qui donnait l'impression d'un total figé.
 
-En cas de problème, le panneau **Diagnostic GPS** en bas du compteur indique si
+En cas de problème, le **diagnostic GPS** de l'écran *Réglages* indique si
 la page est sécurisée, si l'API est disponible, l'état de l'autorisation, le
 nombre de positions reçues et filtrées, la source des positions, la distance
 brute, l'intervalle entre deux points, la cohérence de l'horodatage du
@@ -141,18 +137,18 @@ en usage. Les deux se changent dans les réglages.
   chacun restant modifiable au chiffre près ; `0` si la recharge est gratuite.
 - **Écran allumé** pendant le trajet (Wake Lock), utile à bord.
 
-Les réglages sont répartis en trois sous-onglets — **Véhicules**, **Prix**,
-**Général** — plutôt qu'empilés sur un seul écran.
+Ces réglages sont répartis sur trois écrans : **Véhicules**, **Tarifs** et
+**Réglages**.
 
 Tous les réglages, le trajet en cours et le cumul sont conservés dans le
 `localStorage` de l'appareil.
 
 ## Mises à jour et cache
 
-`styles.css`, `app.js` et `vehicles.js` sont référencés avec un paramètre de
-version (`?v=23`) et importés ainsi entre eux. À chaque changement de l'un de
-ces trois fichiers, incrémenter ce numéro partout où il apparaît (les liens
-dans `index.html`, l'import en tête de `app.js`, `VERSION` dans `sw.js`) :
+`styles.css`, `app.js`, `cadrans.js` et `vehicles.js` sont référencés avec un paramètre de
+version (`?v=24`) et importés ainsi entre eux. À chaque changement de l'un de
+ces quatre fichiers, incrémenter ce numéro partout où il apparaît (les liens
+dans `index.html`, les imports en tête de `app.js`, `VERSION` dans `sw.js`) :
 sans cela, un appareil qui a déjà visité l'application peut charger un fichier
 à jour aux côtés d'un autre resté sur son ancienne version — deux versions
 mélangées produisant un rendu incohérent (des unités dupliquées, par exemple).
@@ -179,7 +175,7 @@ Les conditions complètes figurent dans [CONDITIONS.md](CONDITIONS.md) et sont
 présentées dans l'application au premier lancement : leur acceptation explicite,
 avec engagement de ne pas utiliser l'application en conduisant, est nécessaire
 avant toute demande de position. Elles restent consultables à tout moment depuis
-l'onglet *Réglages*. Le code est publié sous licence MIT, sans garantie
+l'écran *Réglages*. Le code est publié sous licence MIT, sans garantie
 (voir [LICENSE](LICENSE)).
 
 ## Précision

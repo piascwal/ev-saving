@@ -1,13 +1,13 @@
 // Cache applicatif : l'app reste utilisable sans réseau (tunnels, zones blanches).
 //
-// IMPORTANT : à chaque mise à jour de app.js, styles.css ou vehicles.js,
+// IMPORTANT : à chaque mise à jour de app.js, styles.css, cadrans.js ou vehicles.js,
 // incrémenter ce numéro ET le reporter dans index.html (?v=…) et dans
-// l'import de vehicles.js en tête de app.js. Sans ça, un appareil qui a déjà
+// les imports en tête de app.js. Sans ça, un appareil qui a déjà
 // visité l'application peut se retrouver avec un fichier à jour chargé aux
 // côtés d'un autre resté sur son ancienne version — le nom d'URL différent
 // force chaque fichier à être re-téléchargé ensemble, quel que soit l'état
 // du cache HTTP du navigateur ou du CDN.
-const VERSION = 23;
+const VERSION = 24;
 const CACHE = `ev-saving-v${VERSION}`;
 const FICHIERS = [
   './',
@@ -15,6 +15,11 @@ const FICHIERS = [
   `./styles.css?v=${VERSION}`,
   `./app.js?v=${VERSION}`,
   `./vehicles.js?v=${VERSION}`,
+  `./cadrans.js?v=${VERSION}`,
+  './fonts/barlow-latin-500-normal.woff2',
+  './fonts/barlow-latin-600-normal.woff2',
+  './fonts/barlow-semi-condensed-latin-500-normal.woff2',
+  './fonts/barlow-semi-condensed-latin-600-normal.woff2',
   './manifest.webmanifest',
   './icons/icon.svg',
 ];
