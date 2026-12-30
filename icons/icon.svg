@@ -1,4 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  <rect width="512" height="512" rx="96" fill="#0b0e12"/>
-  <path d="M286 64 154 292h84l-32 156 152-236h-92l20-148z" fill="#3ddc84"/>
+  <defs>
+    <linearGradient id="l" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a7a61"/><stop offset=".4" stop-color="#0f3d2f"/><stop offset="1" stop-color="#061a14"/></linearGradient>
+    <linearGradient id="a" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6f7f4"/><stop offset=".5" stop-color="#9da3a0"/><stop offset="1" stop-color="#5b615e"/></linearGradient>
+    <linearGradient id="r" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1c1910"/><stop offset=".16" stop-color="#b9b09b"/><stop offset=".42" stop-color="#fffaf0"/><stop offset=".7" stop-color="#e4dac4"/><stop offset=".88" stop-color="#8f8773"/><stop offset="1" stop-color="#14120c"/></linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#l)"/>
+  <rect x="116" y="96" width="280" height="320" rx="44" fill="url(#a)"/>
+  <rect x="134" y="114" width="244" height="284" rx="30" fill="#050706"/>
+  <rect x="150" y="128" width="212" height="256" rx="12" fill="url(#r)"/>
+  <path d="M322 202a70 70 0 1 0 0 108M184 238h110M184 274h100" fill="none" stroke="#171a19" stroke-width="28"/>
 </svg>

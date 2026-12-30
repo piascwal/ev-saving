@@ -1,7 +1,8 @@
 import {
   THERMIQUES, ELECTRIQUES, PRIX_DEFAUT, PRIX_ANCIENS, TARIFS_ELEC,
   CARBURANTS, CARBURANTS_COURT, CO2,
-} from './vehicles.js?v=23';
+} from './vehicles.js?v=24';
+import { creerRouleaux, creerVitesse, creerCout } from './cadrans.js?v=24';
 
 const CLE_CONFIG = 'ev-saving:config:v1';
 const CLE_TRAJET = 'ev-saving:trajet:v1';
@@ -25,13 +26,13 @@ function cguAcceptees() {
 
 function fermerCgu() {
   document.getElementById('cgu').hidden = true;
-  document.body.style.overflow = '';
+  document.body.classList.remove('voile-ouvert');
 }
 
 function ouvrirCgu(consultation) {
   const voile = document.getElementById('cgu');
   voile.hidden = false;
-  document.body.style.overflow = 'hidden';
+  document.body.classList.add('voile-ouvert');
   voile.querySelector('.cgu-texte').scrollTop = 0;
   document.getElementById('cgu-accepter').hidden = consultation;
   document.getElementById('cgu-engagement-bloc').hidden = consultation;
@@ -206,90 +207,48 @@ function bilan(distanceM) {
 /* ---------------------------- formats ---------------------------- */
 
 const nfEuro = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' });
-const nfEuroFin = new Intl.NumberFormat('fr-FR', {
-  style: 'currency',
-  currency: 'EUR',
-  minimumFractionDigits: 3,
-  maximumFractionDigits: 3,
-});
-
-// Formate un montant avec un millième d'euro : sans valeur monétaire, il est
-// affiché en gris (voir .millieme), uniquement pour voir le compteur avancer
-// entre deux positions GPS. Renvoie aussi l'index de ce chiffre dans le texte,
-// pour que ecrireAnime() sache lequel griser en permanence.
-function texteEuroMillieme(montant) {
-  let texte = '';
-  let indexMillieme = -1;
-  for (const part of nfEuroFin.formatToParts(montant)) {
-    texte += part.value;
-    if (part.type === 'fraction') indexMillieme = texte.length - 1;
-  }
-  return { texte, griser: indexMillieme >= 0 ? new Set([indexMillieme]) : null };
-}
 const nf = (n, d = 1) =>
   new Intl.NumberFormat('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d }).format(n);
 
-/* -------------------------- affichage animé ------------------------ */
+/* --------------------------- instruments ------------------------- */
 
-// Remplace le texte d'un élément chiffre par chiffre : les caractères qui
-// changent depuis le rendu précédent reçoivent un petit mouvement (voir
-// .tourne dans styles.css), façon compteur mécanique, plutôt que le texte ne
-// saute sans transition. `griser` liste les index à toujours afficher en gris
-// (le millième d'euro). Sans effet au tout premier rendu, pour ne pas faire
-// tourner l'écran entier à l'ouverture de l'application.
-function ecrireAnime(el, texte, griser = null) {
-  const avant = el.dataset.valeur;
-  el.dataset.valeur = texte;
-  if (avant === texte) return;
-  const premierRendu = avant === undefined;
-
-  let html = '';
-  for (let i = 0; i < texte.length; i++) {
-    const c = texte[i];
-    const classes = [];
-    if (griser?.has(i)) classes.push('millieme');
-    if (!premierRendu && c !== avant[i]) classes.push('tourne');
-    html += classes.length ? `<span class="${classes.join(' ')}">${c}</span>` : c;
-  }
-  el.innerHTML = html;
-}
+const rouleaux = creerRouleaux($('#economie'));
+const afficherVitesse = creerVitesse($('#cadran-vitesse'));
+const afficherCout = creerCout($('#cadran-cout'));
 
 function majCompteur() {
   const b = bilan(trajet.distanceM);
-  // Le mouvement mécanique et le millième grisé restent réservés au montant
+  // Le mouvement des rouleaux et le millième restent réservés au montant
   // économisé sur le trajet : c'est le seul chiffre que l'œil doit suivre en
   // continu. Le reste s'affiche normalement, sans transition.
-  const { texte: texteEconomie, griser } = texteEuroMillieme(b.economie);
-  ecrireAnime($('#economie'), texteEconomie, griser);
-  $('#economie-km').textContent =
-    b.km > 0.2 ? `${nfEuro.format((b.economie / b.km) * 100)} / 100 km` : '— € / 100 km';
-  $('#co2').textContent = `${nf(Math.max(b.co2, 0), 1)} kg de CO₂ évités`;
-  $('#distance').innerHTML = `${nf(b.km, b.km < 10 ? 2 : 1)}<small> km</small>`;
-  $('#vitesse').innerHTML = `${nf(trajet.vitesse || 0, 0)}<small> km/h</small>`;
-  $('#cout-ev').innerHTML = `${nf(b.coutEv, 2)}<small> €</small>`;
-  $('#cout-th').innerHTML = `${nf(b.coutTh, 2)}<small> €</small>`;
-  $('#economie').classList.toggle('negatif', b.economie < 0);
+  rouleaux.afficher(b.economie);
+  $('#economie').setAttribute('aria-label', nfEuro.format(b.economie));
+  $('#titre-economie').textContent =
+    b.economie < 0 ? 'Surcoût sur ce trajet' : 'Économisé sur ce trajet';
+  $('.compteur').classList.toggle('negatif', b.economie < 0);
+  $('#cout-ev').textContent = nfEuro.format(b.coutEv);
+  $('#cout-th').textContent = nfEuro.format(b.coutTh);
+
+  afficherVitesse({
+    vitesse: trajet.vitesse || 0,
+    distance: `${nf(b.km, b.km < 10 ? 2 : 1)} km`,
+  });
+  // Le coût aux 100 km ne dépend que des réglages, pas de la distance.
+  const cent = bilan(100000);
+  afficherCout({
+    thermique: cent.coutTh,
+    electrique: cent.coutEv,
+    ecart: nf(Math.abs(cent.economie), 2), // le sens se lit à la couleur de l'arc
+    co2: `${nf(Math.max(b.co2, 0), b.co2 < 100 ? 1 : 0)} kg CO₂`,
+  });
   majTourEuro(b.economie);
   majCumul(b);
 }
 
-// Première lettre en majuscule pour un usage en tête de ligne (« gazole » -> « Gazole »)
-const capitale = (mot) => mot.charAt(0).toUpperCase() + mot.slice(1);
-
 function majResume() {
   const th = thermiqueActif();
-  const ev = evActif();
-  const mode = config.modeConso === 'reelle' ? 'réelle' : 'moyenne';
-  const nomCarburant = capitale(CARBURANTS_COURT[th.carburant] || th.carburant);
-  $('#etiquette-thermique').textContent = `Coût ${CARBURANTS_COURT[th.carburant] || th.carburant}`;
-  // .textContent (et non .innerHTML) : le nom d'un véhicule personnel vient
-  // d'une saisie libre de l'utilisateur, jamais interprété comme du HTML.
-  $('#resume-thermique-nom').textContent = th.nom;
-  $('#resume-thermique-detail').textContent = `${nf(consoThermique(), 1)} L/100 (${mode})`;
-  $('#resume-ev-nom').textContent = ev.nom;
-  $('#resume-ev-detail').textContent = `${nf(consoElectrique(), 1)} kWh/100`;
-  $('#resume-prix-carburant').textContent = `${nomCarburant} : ${nf(prixCarburant(), 3)} €/L`;
-  $('#resume-prix-electricite').textContent = `Électricité : ${nf(prixElectricite(), 3)} €/kWh`;
+  $('#etiquette-thermique').textContent = th.carburant === 'gazole'
+    ? 'Gazole' : CARBURANTS_COURT[th.carburant] || th.carburant;
 }
 
 /* --------------------- tour de piste à chaque euro ------------------ */
@@ -333,13 +292,15 @@ function majCumul(b = bilan(trajet.distanceM)) {
   const co2 = Math.max(cumul.co2 + b.co2, 0);
   $('#cumul-euros').textContent = nfEuro.format(euros);
   $('#cumul-km').textContent = `${nf(km, 1)} km`;
-  $('#cumul-co2').textContent = `${nf(co2, 1)} kg`;
+  $('#cumul-co2').textContent = `${nf(co2, 1)} kg CO₂`;
 }
 
-function etat(texte, erreur = false) {
+// Témoin GPS : une couleur et quelques mots. Les explications longues vont dans
+// le panneau d'autorisation, jamais dans le témoin.
+function etat(texte, niveau = 'attente') {
   const el = $('#etat-gps');
-  el.textContent = texte;
-  el.classList.toggle('erreur', erreur);
+  if (el.textContent !== texte) el.textContent = texte;
+  el.dataset.niveau = niveau;
 }
 
 function toutAfficher() {
@@ -455,8 +416,9 @@ function majPermissionAffichee(etatPerm) {
   const libelles = { granted: 'accordée', denied: 'refusée', prompt: 'à demander' };
   $('#diag-perm').textContent = libelles[etatPerm] || etatPerm;
   $('#diag-perm').classList.toggle('ko', etatPerm === 'denied');
-  // Le bloc d'autorisation ne disparaît qu'une fois la position réellement reçue.
-  $('#bloc-gps').hidden = etatPerm === 'granted' && diag.points > 0;
+  // Autorisation déjà accordée : on ne redemande rien à l'ouverture. Si aucune
+  // position n'arrive, demanderAutorisation() rouvre le bloc au bout de 8 s.
+  $('#bloc-gps').hidden = etatPerm === 'granted';
 }
 
 function surPosition(pos, source = 'watchPosition') {
@@ -501,9 +463,9 @@ function surPosition(pos, source = 'watchPosition') {
     diag.dernierFiltre = `précision ±${Math.round(brut.precision)} m`;
     etat(
       brut.precision > PRECISION_RESEAU
-        ? `Position réseau (±${Math.round(brut.precision)} m) — le GPS n'est pas encore accroché`
-        : `Signal GPS trop imprécis (±${Math.round(brut.precision)} m)`,
-      true,
+        ? 'GPS pas encore accroché'
+        : 'Signal GPS trop faible',
+      'attente',
     );
     majDiagnostic(pos);
     return;
@@ -572,10 +534,7 @@ function surPosition(pos, source = 'watchPosition') {
     dernierPoint = point;
   }
 
-  if (enCours()) {
-    etat(`GPS actif — précision ±${Math.round(brut.precision)} m (signal ${qualiteSignal(brut.precision)})`);
-  }
-  else etat('GPS prêt');
+  etat(enCours() ? `GPS : signal ${qualiteSignal(brut.precision)}` : 'GPS prêt', 'ok');
   majCompteur();
 }
 
@@ -588,7 +547,7 @@ function surErreurGps(err) {
   const msg = messages[err.code] || `Erreur GPS : ${err.message}`;
   diag.derniereErreur = msg;
   majDiagnostic();
-  etat(msg, true);
+  etat(err.code === 3 ? 'GPS lent à répondre' : 'GPS indisponible', 'attente');
 
   if (err.code === 1) {
     arreterSuivi();
@@ -596,7 +555,7 @@ function surErreurGps(err) {
     const zone = $('#gps-erreur');
     zone.textContent = msg;
     zone.hidden = false;
-    etat(msg, true); // l'arrêt du suivi ne doit pas masquer la cause
+    etat('GPS refusé', 'erreur'); // l'arrêt du suivi ne doit pas masquer la cause
   }
   // Les codes 2 et 3 sont transitoires : watchPosition continue de tenter.
 }
@@ -640,9 +599,9 @@ function battre() {
     trajet.vitesse = 0;
   }
   if (diag.pointsSuivi === 0) {
-    etat('Recherche du signal GPS…');
+    etat('Recherche du GPS…');
   } else if (depuis > SANS_SIGNAL_MS) {
-    etat(`Aucune position depuis ${Math.round(depuis / 1000)} s`, true);
+    etat(`Signal perdu depuis ${Math.round(depuis / 1000)} s`, 'erreur');
   }
   majCompteur();   // l'affichage reste vivant même sans nouveau point
   majDiagnostic();
@@ -675,7 +634,7 @@ function demarrerSuivi() {
   );
 
   batteur = setInterval(battre, 1000);
-  etat('Recherche du signal GPS…');
+  etat('Recherche du GPS…');
   demanderWakeLock();
 }
 
@@ -694,7 +653,7 @@ function arreterSuivi() {
   ecrire(CLE_TRAJET, trajet);
   relacherWakeLock();
   majCompteur();
-  etat('GPS suspendu');
+  etat('GPS suspendu', 'arret');
 }
 
 /* --------------------------- wake lock --------------------------- */
@@ -723,18 +682,17 @@ document.addEventListener('visibilitychange', () => {
 function verifierContexte() {
   const zone = $('#gps-erreur');
   if (!window.isSecureContext) {
-    $('#alerte-https').hidden = false;
     $('#bloc-gps').hidden = false;
     zone.textContent = "Le GPS n'est accessible qu'en HTTPS (ou sur localhost). Ouvrez l'application via une adresse https:// ; un fichier ouvert directement ne peut pas géolocaliser.";
     zone.hidden = false;
-    etat('GPS indisponible : page non sécurisée', true);
+    etat('GPS bloqué', 'erreur');
     return false;
   }
   if (!('geolocation' in navigator)) {
     $('#bloc-gps').hidden = false;
     zone.textContent = 'Ce navigateur ne fournit pas de position GPS.';
     zone.hidden = false;
-    etat('GPS indisponible sur ce navigateur', true);
+    etat('GPS absent', 'erreur');
     return false;
   }
   return true;
@@ -758,7 +716,7 @@ let surveillanceDemande = null;
 
 function demanderAutorisation() {
   if (!verifierContexte()) return;
-  etat("Demande d'autorisation en cours…");
+  etat('Recherche du GPS…');
   const pointsAvant = diag.points;
 
   if (surveillanceDemande !== null) clearTimeout(surveillanceDemande);
@@ -767,7 +725,7 @@ function demanderAutorisation() {
     const msg = "Le navigateur n'a renvoyé aucune position. Vérifiez que la localisation est autorisée pour ce site et que le GPS du véhicule est actif, puis réessayez.";
     diag.derniereErreur = msg;
     majDiagnostic();
-    etat(msg, true);
+    etat('GPS sans réponse', 'erreur');
     $('#bloc-gps').hidden = false;
     const zone = $('#gps-erreur');
     zone.textContent = msg;
@@ -809,35 +767,97 @@ async function initAutorisation() {
 }
 
 $('#btn-autoriser').addEventListener('click', demanderAutorisation);
-$('#btn-relancer').addEventListener('click', demanderAutorisation);
+$('#btn-relancer').addEventListener('click', () => {
+  ouvrirVue('trajet');
+  demanderAutorisation();
+});
 
 /* -------------------------- interactions ------------------------- */
 
-document.querySelectorAll('.tab').forEach((onglet) => {
-  onglet.addEventListener('click', () => {
-    document.querySelectorAll('.tab').forEach((o) => o.classList.toggle('is-active', o === onglet));
-    $('#vue-compteur').hidden = onglet.dataset.vue !== 'compteur';
-    $('#vue-reglages').hidden = onglet.dataset.vue !== 'reglages';
+function ouvrirVue(nom) {
+  document.querySelectorAll('.touche').forEach((t) => {
+    const active = t.dataset.vue === nom;
+    t.classList.toggle('is-active', active);
+    if (active) t.setAttribute('aria-current', 'page');
+    else t.removeAttribute('aria-current');
+  });
+  document.querySelectorAll('.vue').forEach((v) => { v.hidden = v.id !== `vue-${nom}`; });
+  $('#ecran').scrollTop = 0;
+}
+
+document.querySelectorAll('.touche').forEach((t) => {
+  t.addEventListener('click', () => ouvrirVue(t.dataset.vue));
+});
+
+// Toute boîte se ferme par son bouton ou en touchant à côté.
+document.querySelectorAll('dialog').forEach((d) => {
+  d.addEventListener('click', (e) => {
+    if (e.target === d || e.target.closest('[data-fermer]')) d.close();
   });
 });
 
-// Sous-onglets des réglages : véhicules, prix, général.
-document.querySelectorAll('.sous-onglet').forEach((onglet) => {
-  onglet.addEventListener('click', () => {
-    document.querySelectorAll('.sous-onglet')
-      .forEach((o) => o.classList.toggle('is-active', o === onglet));
-    document.querySelectorAll('.panneau-reglages')
-      .forEach((p) => { p.hidden = p.id !== `panneau-${onglet.dataset.panneau}`; });
+function confirmer({ titre, texte, action }) {
+  const d = $('#dlg-confirmer');
+  $('#confirmer-titre').textContent = titre;
+  $('#confirmer-texte').textContent = texte;
+  $('#confirmer-oui').textContent = action;
+  return new Promise((resoudre) => {
+    let accepte = false;
+    $('#confirmer-oui').onclick = () => { accepte = true; d.close(); };
+    d.addEventListener('close', () => resoudre(accepte), { once: true });
+    d.showModal();
+  });
+}
+
+// Boutons − et + : un appui avance d'un cran, un appui maintenu défile.
+document.querySelectorAll('.pas').forEach((bouton) => {
+  const champ = bouton.parentElement.querySelector('input');
+  let minuterie = null;
+  const avancer = () => {
+    const pas = Number(champ.dataset.pas) * Number(bouton.dataset.sens);
+    // Champ encore vide : le premier appui pose la valeur suggérée.
+    const valeur = champ.value === '' && champ.dataset.depart
+      ? Number(champ.dataset.depart)
+      : Math.max((parseFloat(champ.value) || 0) + pas, 0);
+    champ.value = valeur.toFixed(Number(champ.dataset.dec));
+    champ.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  const arreter = () => { clearTimeout(minuterie); minuterie = null; };
+  const repeter = () => { avancer(); minuterie = setTimeout(repeter, 90); };
+  bouton.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    arreter();
+    minuterie = setTimeout(() => { bouton.dataset.maintenu = '1'; repeter(); }, 450);
+  });
+  for (const fin of ['pointerup', 'pointerleave', 'pointercancel']) {
+    bouton.addEventListener(fin, arreter);
+  }
+  bouton.addEventListener('contextmenu', (e) => e.preventDefault());
+  // Le cran simple passe par « click » : il marche aussi au clavier, et un
+  // défilement de la page commencé sur le bouton ne change rien.
+  bouton.addEventListener('click', () => {
+    if (bouton.dataset.maintenu) delete bouton.dataset.maintenu;
+    else avancer();
   });
 });
 
-$('#btn-reinit').addEventListener('click', () => {
+$('#btn-reinit').addEventListener('click', async () => {
+  const avant = bilan(trajet.distanceM);
+  const accepte = await confirmer(avant.km > 0.05
+    ? {
+      titre: 'Terminer ce trajet ?',
+      texte: `${nfEuro.format(avant.economie)} sur ${nf(avant.km, 1)} km restent acquis au total. Le compteur repart de zéro.`,
+      action: 'Terminer',
+    }
+    : {
+      titre: 'Remettre à zéro ?',
+      texte: 'Le trajet vient de commencer : rien ne sera ajouté au total.',
+      action: 'Remettre à zéro',
+    });
+  if (!accepte) return;
+
+  // Recalculé ici : la voiture a pu rouler pendant que la question était posée.
   const b = bilan(trajet.distanceM);
-  const message = b.km > 0.05
-    ? `Terminer ce trajet ? ${nfEuro.format(b.economie)} sur ${nf(b.km, 1)} km seront ajoutés au cumul, puis le compteur repartira de zéro.`
-    : 'Remettre le compteur de trajet à zéro ?';
-  if (!confirm(message)) return;
-
   if (b.km > 0.05) {
     cumul.euros += b.economie;
     cumul.km += b.km;
@@ -848,11 +868,15 @@ $('#btn-reinit').addEventListener('click', () => {
   dernierPoint = null;
   ecrire(CLE_TRAJET, trajet);
   majCompteur(); // met aussi à jour le cumul
-  etat(enCours() ? 'Nouveau trajet en cours' : 'Trajet remis à zéro');
 });
 
-$('#btn-vider-cumul').addEventListener('click', () => {
-  if (!confirm('Remettre le cumul de tous les trajets à zéro ?')) return;
+$('#btn-vider-cumul').addEventListener('click', async () => {
+  const accepte = await confirmer({
+    titre: 'Effacer le total ?',
+    texte: `${nfEuro.format(cumul.euros)} sur ${nf(cumul.km, 1)} km seront effacés définitivement. Le trajet en cours est conservé.`,
+    action: 'Effacer',
+  });
+  if (!accepte) return;
   cumul = { euros: 0, km: 0, co2: 0 };
   ecrire(CLE_CUMUL, cumul);
   majCumul();
@@ -860,38 +884,102 @@ $('#btn-vider-cumul').addEventListener('click', () => {
 
 /* --------------------------- réglages ---------------------------- */
 
-function remplirSelects() {
-  const selTh = $('#sel-thermique');
-  selTh.innerHTML = '';
-  for (const v of tousThermiques()) {
-    const opt = document.createElement('option');
-    opt.value = v.id;
-    opt.textContent = `${v.nom} — ${CARBURANTS[v.carburant]}`;
-    selTh.append(opt);
+// Le choix d'un véhicule se fait dans une liste plein écran, une grande ligne
+// par modèle. Les noms passent par textContent : celui d'un véhicule personnel
+// est une saisie libre.
+function ouvrirChoix({ titre, groupes, actif, unite, creation, choisir }) {
+  const d = $('#dlg-choix');
+  const liste = $('#choix-liste');
+  $('#choix-titre').textContent = titre;
+  $('#btn-creer').hidden = !creation;
+  liste.replaceChildren();
+  for (const [nom, vehicules] of groupes) {
+    if (!vehicules.length) continue;
+    const h = document.createElement('h3');
+    h.textContent = nom;
+    liste.append(h);
+    for (const v of vehicules) {
+      const ligne = document.createElement('button');
+      ligne.type = 'button';
+      ligne.className = 'choix-ligne';
+      const libelle = document.createElement('span');
+      libelle.textContent = v.nom;
+      const conso = document.createElement('small');
+      conso.textContent = `${nf(config.modeConso === 'reelle' ? v.reelle : v.conso, 1)} ${unite}`;
+      ligne.append(libelle, conso);
+      if (v.id === actif) ligne.setAttribute('aria-current', 'true');
+      ligne.addEventListener('click', () => {
+        choisir(v.id);
+        enregistrer();
+        majReglages();
+        d.close();
+      });
+      liste.append(ligne);
+    }
   }
-  selTh.value = thermiqueActif().id;
-
-  const selEv = $('#sel-ev');
-  selEv.innerHTML = '';
-  for (const v of ELECTRIQUES) {
-    const opt = document.createElement('option');
-    opt.value = v.id;
-    opt.textContent = v.nom;
-    selEv.append(opt);
-  }
-  selEv.value = evActif().id;
+  d.showModal();
+  liste.scrollTop = 0;
+  liste.querySelector('[aria-current]')?.scrollIntoView({ block: 'center' });
 }
+
+$('#btn-choisir-thermique').addEventListener('click', () => ouvrirChoix({
+  titre: 'Véhicule thermique',
+  groupes: [
+    ['Mes véhicules', config.perso],
+    ...Object.entries(CARBURANTS).map(([cle, nom]) =>
+      [nom, THERMIQUES.filter((v) => v.carburant === cle)]),
+  ],
+  actif: thermiqueActif().id,
+  unite: 'L/100',
+  creation: true,
+  choisir: (id) => {
+    config.thermiqueId = id;
+    config.consoReelleThermique = thermiqueActif().reelle; // départ réajustable
+  },
+}));
+
+$('#btn-choisir-ev').addEventListener('click', () => ouvrirChoix({
+  titre: 'Véhicule électrique',
+  groupes: [
+    ['Tesla', ELECTRIQUES.filter((v) => v.nom.startsWith('Tesla'))],
+    ['Autres marques', ELECTRIQUES.filter((v) => !v.nom.startsWith('Tesla'))],
+  ],
+  actif: evActif().id,
+  unite: 'kWh/100',
+  creation: false,
+  choisir: (id) => {
+    config.evId = id;
+    config.consoEv = null; // reprend la valeur du modèle choisi
+  },
+}));
+
+function majDetails() {
+  const th = thermiqueActif();
+  $('#nom-thermique').textContent = th.nom;
+  $('#detail-thermique').textContent =
+    `${CARBURANTS[th.carburant]}, ${nf(consoThermique(), 1)} L/100 km`;
+  $('#nom-ev').textContent = evActif().nom;
+  $('#detail-ev').textContent = `${nf(consoElectrique(), 1)} kWh/100 km`;
+  $('#carburant-actif').textContent = CARBURANTS[th.carburant];
+}
+
+// Toujours le même nombre de décimales : la valeur ne change pas de largeur.
+const poser = (champ, valeur) => {
+  champ.value = Number(valeur).toFixed(Number(champ.dataset.dec));
+};
 
 function majReglages() {
   const th = thermiqueActif();
-  $('#apercu-moyenne').textContent = `(${nf(th.conso, 1)} L/100 km)`;
-  $('#apercu-reelle').textContent = `(${nf(th.reelle, 1)} L/100 km par défaut)`;
-  $('#conso-reelle').value = config.consoReelleThermique ?? th.reelle;
+  poser($('#conso-reelle'), config.consoReelleThermique ?? th.reelle);
   $('#champ-conso-reelle').hidden = config.modeConso !== 'reelle';
-  $('#conso-ev').value = nf(consoElectrique(), 1).replace(',', '.');
+  poser($('#conso-ev'), consoElectrique());
   $('#btn-perso-supprimer').hidden = !th.id.startsWith('perso-');
   document.querySelector(`input[name="mode-conso"][value="${config.modeConso}"]`).checked = true;
-  for (const [sel, cle] of Object.entries(champsPrix)) $(sel).value = config.prix[cle];
+  for (const [sel, cle] of Object.entries(champsPrix)) {
+    poser($(sel), config.prix[cle]);
+    // Le carburant réellement utilisé passe en tête et ressort des autres.
+    $(sel).closest('.reglage').classList.toggle('actif', cle === th.carburant);
+  }
   $('#opt-wakelock').checked = config.wakelock;
   majTarif();
 }
@@ -899,22 +987,9 @@ function majReglages() {
 function enregistrer() {
   ecrire(CLE_CONFIG, config);
   majResume();
+  majDetails();
   majCompteur();
 }
-
-$('#sel-thermique').addEventListener('change', (e) => {
-  config.thermiqueId = e.target.value;
-  config.consoReelleThermique = thermiqueActif().reelle; // valeur de départ réajustable
-  enregistrer();
-  majReglages();
-});
-
-$('#sel-ev').addEventListener('change', (e) => {
-  config.evId = e.target.value;
-  config.consoEv = null; // reprend la valeur du modèle choisi
-  enregistrer();
-  majReglages();
-});
 
 document.querySelectorAll('input[name="mode-conso"]').forEach((r) => {
   r.addEventListener('change', () => {
@@ -952,6 +1027,12 @@ for (const [sel, cle] of Object.entries(champsPrix)) {
   });
 }
 
+$('#btn-carburants').addEventListener('click', (e) => {
+  const tout = $('#prix-pompe').classList.toggle('tout');
+  e.target.textContent = tout ? 'Masquer les autres carburants' : 'Voir les autres carburants';
+  e.target.setAttribute('aria-expanded', String(tout));
+});
+
 /* ---------------------- tarif de l'électricité -------------------- */
 
 function majTarif() {
@@ -959,11 +1040,16 @@ function majTarif() {
   document.querySelector(`input[name="mode-tarif"][value="${t.mode}"]`).checked = true;
   $('#bloc-tarif-unique').hidden = t.mode !== 'unique';
   $('#bloc-tarif-mix').hidden = t.mode !== 'mix';
-  $('#tarif-unique').value = t.unique;
-  $('#tarif-domicile').value = t.domicile;
-  $('#tarif-public').value = t.public;
+  poser($('#tarif-unique'), t.unique);
+  poser($('#tarif-domicile'), t.domicile);
+  poser($('#tarif-public'), t.public);
   $('#part-domicile').value = t.partDomicile;
   $('#part-valeur').textContent = `${t.partDomicile} %`;
+  majPrixRetenu();
+}
+
+function majPrixRetenu() {
+  const t = config.tarif;
   $('#tarif-effectif').textContent = `${nf(prixElectricite(), 4)} €/kWh`;
   document.querySelectorAll('.raccourcis .puce').forEach((b) => {
     b.classList.toggle('actif', Math.abs(Number(b.dataset.prix) - Number(t[b.dataset.cible])) < 1e-9);
@@ -980,7 +1066,11 @@ function poserRaccourcis(conteneur, tarifs, cible) {
     b.className = 'puce';
     b.dataset.prix = tarif.prix;
     b.dataset.cible = cible;
-    b.textContent = tarif.prix > 0 ? `${tarif.nom} · ${nf(tarif.prix, 4)} €` : tarif.nom;
+    const nom = document.createElement('span');
+    nom.textContent = tarif.nom;
+    const prix = document.createElement('small');
+    prix.textContent = `${nf(tarif.prix, tarif.prix > 0 ? 3 : 0)} €`;
+    b.append(nom, prix);
     b.addEventListener('click', () => {
       config.tarif[cible] = tarif.prix;
       enregistrer();
@@ -1011,7 +1101,7 @@ for (const [sel, cle] of Object.entries({
     const v = parseFloat(e.target.value);
     config.tarif[cle] = Number.isFinite(v) && v >= 0 ? v : 0;
     enregistrer();
-    $('#tarif-effectif').textContent = `${nf(prixElectricite(), 4)} €/kWh`;
+    majPrixRetenu();
   });
 }
 
@@ -1019,7 +1109,7 @@ $('#part-domicile').addEventListener('input', (e) => {
   config.tarif.partDomicile = Number(e.target.value);
   enregistrer();
   $('#part-valeur').textContent = `${config.tarif.partDomicile} %`;
-  $('#tarif-effectif').textContent = `${nf(prixElectricite(), 4)} €/kWh`;
+  majPrixRetenu();
 });
 
 $('#opt-wakelock').addEventListener('change', (e) => {
@@ -1029,6 +1119,11 @@ $('#opt-wakelock').addEventListener('change', (e) => {
   else relacherWakeLock();
 });
 
+$('#btn-creer').addEventListener('click', () => {
+  $('#dlg-choix').close();
+  $('#dlg-perso').showModal();
+});
+
 $('#btn-perso-ajouter').addEventListener('click', () => {
   const nom = $('#perso-nom').value.trim();
   const conso = parseFloat($('#perso-conso').value);
@@ -1036,7 +1131,7 @@ $('#btn-perso-ajouter').addEventListener('click', () => {
   const erreur = $('#perso-erreur');
 
   if (!nom || !(conso > 0)) {
-    erreur.textContent = 'Indiquez au minimum un nom et une consommation moyenne.';
+    erreur.textContent = 'Indiquez au minimum un nom et une consommation annoncée.';
     erreur.hidden = false;
     return;
   }
@@ -1045,7 +1140,7 @@ $('#btn-perso-ajouter').addEventListener('click', () => {
   const vehicule = {
     id: `perso-${Date.now()}`,
     nom,
-    carburant: $('#perso-carburant').value,
+    carburant: document.querySelector('input[name="perso-carburant"]:checked').value,
     conso,
     reelle: reelleSaisie > 0 ? reelleSaisie : conso,
   };
@@ -1053,31 +1148,35 @@ $('#btn-perso-ajouter').addEventListener('click', () => {
   config.thermiqueId = vehicule.id;
   config.consoReelleThermique = vehicule.reelle;
   enregistrer();
-  remplirSelects();
   majReglages();
   $('#perso-nom').value = '';
   $('#perso-conso').value = '';
   $('#perso-reelle').value = '';
-  $('#creer-thermique').open = false;
+  $('#dlg-perso').close();
 });
 
-$('#btn-perso-supprimer').addEventListener('click', () => {
+$('#btn-perso-supprimer').addEventListener('click', async () => {
   const id = config.thermiqueId;
   if (!id.startsWith('perso-')) return;
+  const accepte = await confirmer({
+    titre: 'Supprimer ce véhicule ?',
+    texte: `${thermiqueActif().nom} sera retiré de vos véhicules.`,
+    action: 'Supprimer',
+  });
+  if (!accepte) return;
   config.perso = config.perso.filter((v) => v.id !== id);
   config.thermiqueId = THERMIQUES[0].id;
   config.consoReelleThermique = null;
   enregistrer();
-  remplirSelects();
   majReglages();
 });
 
 /* ------------------------------ init ----------------------------- */
 
-remplirSelects();
 majReglages();
+majDetails();
 toutAfficher();
-etat('GPS inactif');
+etat('GPS inactif', 'arret');
 // Aucune demande de position tant que les conditions ne sont pas acceptées.
 if (cguAcceptees()) initAutorisation();
 
